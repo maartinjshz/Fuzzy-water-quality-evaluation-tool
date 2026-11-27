@@ -86,7 +86,7 @@ def filter_qualityGrid_from_data(df_quaity_intervals, water_type=1, water_kind="
     )
 
     return np.sort(numeric_data.to_numpy(), axis=1)
-def perform_physchemical_evaluation(filtered_df, water_class, water_type):
+def perform_physchemical_evaluation(filtered_df, water_class, water_type, settings_inference):
     
     SRC_DIR = Path(__file__).resolve().parents[1] 
     DATA_DIR = SRC_DIR / "config" / "evaluation_data"
@@ -123,10 +123,13 @@ def perform_physchemical_evaluation(filtered_df, water_class, water_type):
             adding_together_crisp_vals += np.array(data_sample)
     
     adding_together_crisp_vals /= 12
-    # sigma_config = {'sigma_factor':  [0.360674, 0.20287899, 0.09016844, 0.20287899, 0.360674]}
-    fuzzy_inference_system = ImplicativeInferenceSystem(given_type_quality_grid, type_of_modifier='altm',
-                                                    number_of_grid_points=100,
-                                                    type_of_tnorm='luk', aggregate_with_same_tnorm=True)
+    sigma_config = {'sigma_factor':  [0.360674, 0.20287899, 0.09016844, 0.20287899, 0.360674]}
+    fuzzy_inference_system = ImplicativeInferenceSystem(given_type_quality_grid,
+                                                        type_of_modifier= settings_inference.type_of_modifier,
+                                                        number_of_grid_points= settings_inference.number_of_grid_points,
+                                                        type_of_tnorm= settings_inference.type_of_tnorm,
+                                                        aggregate_with_same_tnorm= settings_inference.aggregate_with_same_tnorm, 
+                                                        outpu_function_config=sigma_config)
     
     results = fuzzy_inference_system.inference(adding_together_crisp_vals)
     return -1 * ( results - 1)

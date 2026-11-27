@@ -2,17 +2,25 @@ import sys
 import traceback
 import os
 from pathlib import Path
-
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 import pandas as pd
 
 from shiny import App, ui, render, reactive, req
  
+from src.config.evaluation_data.settings import (
+    DEFAULTS,
+    DEFAULT_SETTINGS,
+    InferenceSettings,
+    Settings,
+    save_settings,
+)
 from src.evaluation.run_evaluation import run_evaluation
 
 STATION_COL = "Novērojumu stacija"
 DATE_COL = "Datums"
+
+inf = DEFAULTS.inference
 
 d = os.path.join(os.path.dirname(__file__), "src", "config", "evaluation_data")
 print("DIR:", d, os.path.isdir(d), flush=True)
@@ -31,6 +39,31 @@ app_ui = ui.page_navbar(
                 ui.input_file("file_biology", "Biology data (.xlsx)", accept=[".xlsx"]),
                 ui.input_select("station", "Station", choices=[]),
                 ui.input_select("year", "Year", choices=[]),
+                
+                ui.accordion(                          # <- the settings accordion goes here,
+                    ui.accordion_panel(                #    above the evaluate button
+                        "Inference settings",
+                        ui.input_select("type_of_modifier", "Modifier type",
+                                        choices=["altm", 'atm', 'atl'], selected=inf.type_of_modifier),
+                        ui.input_select(
+                            "type_of_tnorm", "T-norm",
+                            choices=["luk", "prod", 'min'],             # same here
+                            selected=inf.type_of_tnorm,
+                        ),
+                        ui.input_numeric(
+                            "number_of_grid_points", "Grid points",
+                            value=inf.number_of_grid_points, min=10, max=5000, step=10,
+                        ),
+                        ui.input_switch(
+                            "aggregate_with_same_tnorm", "Aggregate with same t-norm",
+                            value=inf.aggregate_with_same_tnorm,
+                        ),
+                        ui.input_action_button("reset_settings", "Reset to defaults"),
+                        ui.output_text("settings_status"),
+                    ),
+                    open=False,
+                ),
+                
                 ui.input_action_button("evaluate", "Perform evaluation", class_="btn-primary"),
                 width=320,
             ),
@@ -51,6 +84,8 @@ app_ui = ui.page_navbar(
 
 def server(input, output, session):
     error_log = reactive.value("")
+    settings_message = reactive.value("Changes are saved automatically.")
+    active_settings = reactive.value(DEFAULTS)
 
     def report_error(context):
         tb = traceback.format_exc()          # the full traceback
@@ -60,6 +95,56 @@ def server(input, output, session):
     @render.text
     def error_box():
         return error_log.get() or "No errors."
+
+    @render.text
+    def settings_status():
+        return settings_message.get()
+
+    @reactive.effect
+    def _save_inference_settings():
+        try:
+            grid_points = input.number_of_grid_points()
+            if grid_points is None or int(grid_points) != grid_points:
+                raise ValueError("Grid points must be a whole number.")
+
+            settings = Settings(
+                inference=InferenceSettings(
+                    type_of_modifier=input.type_of_modifier(),
+                    number_of_grid_points=int(grid_points),
+                    type_of_tnorm=input.type_of_tnorm(),
+                    aggregate_with_same_tnorm=input.aggregate_with_same_tnorm(),
+                )
+            )
+            save_settings(settings)
+            active_settings.set(settings)
+            settings_message.set("Settings saved.")
+        except (OSError, TypeError, ValueError) as error:
+            report_error("Saving inference settings")
+            settings_message.set(f"Could not save settings: {error}")
+
+    @reactive.effect
+    @reactive.event(input.reset_settings)
+    def _reset_inference_settings():
+        defaults = DEFAULT_SETTINGS
+        ui.update_select(
+            "type_of_modifier", selected=defaults.inference.type_of_modifier
+        )
+        ui.update_select("type_of_tnorm", selected=defaults.inference.type_of_tnorm)
+        ui.update_numeric(
+            "number_of_grid_points",
+            value=defaults.inference.number_of_grid_points,
+        )
+        ui.update_switch(
+            "aggregate_with_same_tnorm",
+            value=defaults.inference.aggregate_with_same_tnorm,
+        )
+        active_settings.set(defaults)
+        try:
+            save_settings(defaults)
+            settings_message.set("Settings reset to defaults and saved.")
+        except (OSError, TypeError, ValueError) as error:
+            report_error("Resetting inference settings")
+            settings_message.set(f"Could not save reset settings: {error}")
     # ---------- data loading ----------
     @reactive.calc
     def phchem_df():
@@ -119,7 +204,9 @@ def server(input, output, session):
         df = filtered_df()
         bio = biology_df()
         try:
-            return run_evaluation(df, bio, input.station(), input.year())
+            return run_evaluation(
+                df, bio, input.station(), input.year(), active_settings.get()
+            )
         except Exception as e:
             report_error("run_evaluation")
             req(False)

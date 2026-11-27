@@ -6,7 +6,7 @@ from src.evaluation.biology.evaluate_biology_quality import perform_biology_eval
 
 from fuzzy_inference.rule_bases.Implicative_model import ImplicativeInferenceSystem
 
-def run_evaluation(filtered_df, biology_data, selected_station, selected_year):
+def run_evaluation(filtered_df, biology_data, selected_station, selected_year, settings):
     
     try:
         zoobentoss = biology_data.get('Zoobentoss')
@@ -31,9 +31,10 @@ def run_evaluation(filtered_df, biology_data, selected_station, selected_year):
         zoobentoss, makrophytes_river,
         makrophytes_lake, fitoplanktons, hlorophyl,
         fitobentoss, selected_year,
-        selected_station, water_type, water_class
+        selected_station, water_type, water_class,
+        settings.inference
     )
-    physCemistry_results = perform_physchemical_evaluation(filtered_df, water_class, water_type)
+    physCemistry_results = perform_physchemical_evaluation(filtered_df, water_class, water_type, settings.inference)
 
     print(f"For Biology: makrofīti: {crisp_biology[0]}, zoobentoss: {crisp_biology[1]}, IPS index: {crisp_biology[2]}")
     
@@ -45,10 +46,11 @@ def run_evaluation(filtered_df, biology_data, selected_station, selected_year):
     
     quality_grid = np.array([[0, 0.25, 0.5, 0.75, 1.0],
                              [0, 0.25, 0.5, 0.75, 1.0]])
-    total_quality_eval_syst = ImplicativeInferenceSystem(quality_grid, type_of_modifier='altm',
-                                                    number_of_grid_points=500,
+    total_quality_eval_syst = ImplicativeInferenceSystem(quality_grid, type_of_modifier= settings.inference.type_of_modifier,
+                                                    number_of_grid_points= settings.inference.number_of_grid_points,
                                                     type_of_input_funs='Gaussian',
-                                                    type_of_tnorm='luk', aggregate_with_same_tnorm=True,
+                                                    type_of_tnorm= settings.inference.type_of_tnorm, 
+                                                    aggregate_with_same_tnorm= settings.inference.aggregate_with_same_tnorm,
                                                     mapping_to_consequent=lambda x: mapping[int(x[0]), int(x[1])])
         
     total_result = total_quality_eval_syst.inference(np.array([1 - physCemistry_results.mean_of_maxima, 1 - Biology_results.mean_of_maxima]))

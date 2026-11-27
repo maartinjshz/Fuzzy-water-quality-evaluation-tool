@@ -74,6 +74,7 @@ def take_samples_from_df(df_makrophytes, df_zoobenthos,
 def evaluate_smaller_rivers(df_makrophytes, df_zoobenthos,
                             df_fithobentoss, df_Phytoplankton, df_hlorophyll,
                             selected_year, selected_station, river_type,
+                            settings_inference,
                             match_ips_species_names = False):
     
     SRC_DIR = Path(__file__).resolve().parents[2]   # biology -> evaluation -> src
@@ -173,10 +174,12 @@ def evaluate_smaller_rivers(df_makrophytes, df_zoobenthos,
     print(list_of_sample)
  
     quality_grid = np.array(list_of_grids)
-    type_1_system = ImplicativeInferenceSystem(quality_grid, type_of_modifier='altm',
-                                                    number_of_grid_points=500,
+    # sigma_config = {'sigma_factor':  [0.360674, 0.20287899, 0.09016844, 0.20287899, 0.360674]}
+    type_1_system = ImplicativeInferenceSystem(quality_grid, type_of_modifier=settings_inference.type_of_modifier,
+                                                    number_of_grid_points=settings_inference.number_of_grid_points,
                                                     type_of_input_funs='Trapezoidal',
-                                                    type_of_tnorm='luk', aggregate_with_same_tnorm=True,
+                                                    type_of_tnorm=settings_inference.type_of_tnorm,
+                                                    aggregate_with_same_tnorm=settings_inference.aggregate_with_same_tnorm,
                                                     mapping_to_consequent=lambda x: min(x))
     # print(np.array([makrophytes_results['EQR'], zoobenthos_results['total_points'], ips_results['ips_eqr'].iloc[0]]))
     fuzzy_biology_eval = type_1_system.inference(np.array(list_of_sample))
@@ -186,13 +189,13 @@ def evaluate_smaller_rivers(df_makrophytes, df_zoobenthos,
 
 def perform_biology_evaluation(zoobentoss, makrophytes_river,
         makrophytes_lake, fitoplanktons, hlorophyl, fitobentoss, 
-        selected_year, selected_station, water_type, water_class):
+        selected_year, selected_station, water_type, water_class, settings_inference):
     
     if water_class == 'L':
         raise ValueError(f"Currently not implemented for lakes. Please provide a river station.")
     elif water_class == 'R':
             return evaluate_smaller_rivers(makrophytes_river, zoobentoss,
                                     fitobentoss, fitoplanktons, hlorophyl, selected_year,
-                                    selected_station, water_type)
+                                    selected_station, water_type, settings_inference)
     else:
         raise ValueError(f"Unknown water class: {water_class}. Expected 'L' or 'R'.")
