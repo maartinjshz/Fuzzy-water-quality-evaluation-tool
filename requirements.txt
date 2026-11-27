@@ -1,0 +1,9 @@
+shiny
+pandas
+matplotlib
+openpyxl
+requests
+ddgs
+rapidfuzz
+rsconnect
+fuzzy_inference @ git+https://github.com/maartinjshz/Fuzzy-Rule-Base.git
