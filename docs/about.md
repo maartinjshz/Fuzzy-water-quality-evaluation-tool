@@ -16,7 +16,8 @@ The implementation can be found on github [here](https://github.com/maartinjshz/
 ## How to use the app
 
 1. Upload a physico-chemical data file (`.csv` or `.xlsx`) and a biology
-   workbook (`.xlsx`).
+   workbook (`.xlsx`), or click **Import dummy data** to load the demo files
+   from `src/dummy_data/`.
 2. Select a station and year from the options populated from the
    physico-chemical file.
 3. Select **Perform evaluation**.
@@ -59,11 +60,15 @@ Accepted formats are `.csv` and `.xlsx`. The app uses these columns:
 - `Novērojumu stacija` — station selection
 - `Datums` — year selection
 - `Paraugs` — groups measurements into samples
+- `Rādītājs` — identifies the measurement, for example `Bioķīmiskais skābekļa
+  patēriņš 5 dienās`, `Amonija slāpeklis (N/NH4)`, `Kopējais slāpeklis`,
+  `Izšķīdušais skābeklis`, or `Kopējais fosfors`
 - `Vērtība` — measurement values
 
-The evaluation also relies on the measurement rows being arranged in the
-order expected by its calculation code. The app does not currently validate
-that order or check that each sample contains the expected measurements.
+Each sample must contain one row for each of those five indicators. The
+evaluation matches values by `Rādītājs`, so the input rows can be in any order.
+The aliases and evaluation order are configured by `PARAMETER_INDICATORS` and
+`PARAMETER_ORDER` in `src/evaluation/evaluate_pyschemistry.py`.
 
 ### Biology workbook
 

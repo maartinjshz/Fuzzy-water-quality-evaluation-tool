@@ -4,3 +4,4 @@ __pycache__
 main_pyside6_.py
 manifest.json
 run_app.bat
+deploy.bat

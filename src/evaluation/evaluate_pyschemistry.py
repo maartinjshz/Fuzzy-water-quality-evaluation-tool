@@ -6,6 +6,20 @@ from pathlib import Path
 
 from fuzzy_inference.rule_bases.Implicative_model import ImplicativeInferenceSystem
 
+
+PARAMETER_INDICATORS = {
+    "param_1": ("Bioķīmiskais skābekļa patēriņš 5 dienās", "BSP5"),
+    "param_2": ("Amonija slāpeklis (N/NH4)", "N/NH4+"),
+    "param_3": ("Kopējais slāpeklis", "Nkop"),
+    "param_4": ("Izšķīdušais skābeklis", "O2"),
+    "param_5": ("Kopējais fosfors", "Pkops"),
+}
+PARAMETER_ORDER = ("param_1", "param_2", "param_3", "param_4", "param_5")
+REFERENCE_INDICATOR_COLUMN = "R?d?t?js"
+REVERSED_SCORE_TARGET = "param_4"
+REVERSED_SCORE_REFERENCE = "param_4"
+
+
 def reverse_score_from_midpoints(val, midpoints):
     """ Function for mapping the given value to
     the reversed quality evaluation interval.
@@ -39,10 +53,16 @@ def reverse_score_from_midpoints(val, midpoints):
     for i in range(len(midpoints)):
         intervals.append((boundaries[i], boundaries[i+1]))
         
-    # 2. Find which interval the value belongs to
+    # 2. Find which non-empty interval the value belongs to
     src_index = -1
-    for i, (vmin, vmax) in enumerate(intervals):
-        if vmin <= val < vmax or (i == len(intervals) - 1 and val >= vmax):
+    non_empty_intervals = [
+        (i, vmin, vmax)
+        for i, (vmin, vmax) in enumerate(intervals)
+        if vmax > vmin
+    ]
+    for position, (i, vmin, vmax) in enumerate(non_empty_intervals):
+        is_last_non_empty = position == len(non_empty_intervals) - 1
+        if vmin <= val < vmax or (is_last_non_empty and val == vmax):
             src_index = i
             break
             
@@ -85,43 +105,66 @@ def filter_qualityGrid_from_data(df_quaity_intervals, water_type=1, water_kind="
         )
     )
 
-    return np.sort(numeric_data.to_numpy(), axis=1)
+    grid_by_indicator = numeric_data.set_index(
+        filtered_intervals[REFERENCE_INDICATOR_COLUMN]
+    )
+    reference_indicators = [
+        PARAMETER_INDICATORS[parameter][1] for parameter in PARAMETER_ORDER
+    ]
+    return np.sort(grid_by_indicator.loc[reference_indicators].to_numpy(), axis=1)
+
+
+def _sample_values_in_parameter_order(sample_data):
+    values_by_indicator = sample_data.set_index("Rādītājs")["Vērtība"]
+    values_by_parameter = {}
+
+    for parameter in PARAMETER_ORDER:
+        indicator = PARAMETER_INDICATORS[parameter][0]
+        matching_values = values_by_indicator.loc[
+            values_by_indicator.index == indicator
+        ]
+        if len(matching_values) != 1:
+            raise ValueError(
+                f"Expected exactly one '{indicator}' measurement in sample; "
+                f"found {len(matching_values)}."
+            )
+
+        value = pd.to_numeric(matching_values.iloc[0], errors="coerce")
+        if pd.isna(value):
+            raise ValueError(
+                f"Measurement '{indicator}' in sample is not a valid number."
+            )
+        values_by_parameter[parameter] = float(value)
+
+    return [values_by_parameter[parameter] for parameter in PARAMETER_ORDER]
+
+
 def perform_physchemical_evaluation(filtered_df, water_class, water_type, settings_inference):
-    
-    SRC_DIR = Path(__file__).resolve().parents[1] 
+
+    SRC_DIR = Path(__file__).resolve().parents[1]
     DATA_DIR = SRC_DIR / "config" / "evaluation_data"
     df_quaity_intervals = pd.read_csv(
         DATA_DIR / 'phisical_chemical_quality_intervals.csv',
         delimiter=',',
-        encoding='windows-1252',   
-        decimal=',' 
+        encoding='windows-1252',
+        decimal=','
     )
-    given_type_quality_grid = filter_qualityGrid_from_data(df_quaity_intervals, water_type=water_type, water_kind=water_class)
-    
-    adding_together_crisp_vals = np.zeros((5,))
-    for sample_date, sample_data in filtered_df.groupby('Paraugs'):
-            measurement_values = pd.to_numeric(
-                sample_data["Vērtība"],
-                errors="coerce"
-            ).tolist()
-    
-            # And take the date when the measurement was taken, converting it to a datetime object
-            sample_data["Datums"] = pd.to_datetime(
-                sample_data["Datums"],
-                format="%Y.%m.%d %H:%M:%S",
-                errors="coerce"
-            )
-  
-            data_sample = (
-                measurement_values[-2:-1]
-                + measurement_values[:-2]
-                + measurement_values[-1:]
-            )
-            
-            data_sample[3] = reverse_score_from_midpoints(data_sample[-1], given_type_quality_grid[-1, :])
-            
-            adding_together_crisp_vals += np.array(data_sample)
-    
+    given_type_quality_grid = filter_qualityGrid_from_data(
+        df_quaity_intervals, water_type=water_type, water_kind=water_class
+    )
+
+    adding_together_crisp_vals = np.zeros((len(PARAMETER_ORDER),))
+    for _, sample_data in filtered_df.groupby("Paraugs"):
+        data_sample = _sample_values_in_parameter_order(sample_data)
+        target_index = PARAMETER_ORDER.index(REVERSED_SCORE_TARGET)
+        reference_index = PARAMETER_ORDER.index(REVERSED_SCORE_REFERENCE)
+        data_sample[target_index] = reverse_score_from_midpoints(
+            data_sample[target_index], given_type_quality_grid[reference_index, :]
+        )
+
+
+        adding_together_crisp_vals += np.asarray(data_sample, dtype=float)
+
     adding_together_crisp_vals /= 12
     sigma_config = {'sigma_factor':  [0.360674, 0.20287899, 0.09016844, 0.20287899, 0.360674]}
     fuzzy_inference_system = ImplicativeInferenceSystem(given_type_quality_grid,
@@ -130,6 +173,6 @@ def perform_physchemical_evaluation(filtered_df, water_class, water_type, settin
                                                         type_of_tnorm= settings_inference.type_of_tnorm,
                                                         aggregate_with_same_tnorm= settings_inference.aggregate_with_same_tnorm, 
                                                         outpu_function_config=sigma_config)
-    
+
     results = fuzzy_inference_system.inference(adding_together_crisp_vals)
     return -1 * ( results - 1)

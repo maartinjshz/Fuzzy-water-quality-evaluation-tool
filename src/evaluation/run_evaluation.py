@@ -34,6 +34,7 @@ def run_evaluation(filtered_df, biology_data, selected_station, selected_year, s
         selected_station, water_type, water_class,
         settings.inference
     )
+
     physCemistry_results = perform_physchemical_evaluation(filtered_df, water_class, water_type, settings.inference)
 
     print(f"For Biology: makrofīti: {crisp_biology[0]}, zoobentoss: {crisp_biology[1]}, IPS index: {crisp_biology[2]}")

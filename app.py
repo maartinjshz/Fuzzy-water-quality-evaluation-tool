@@ -27,7 +27,10 @@ print("DIR:", d, os.path.isdir(d), flush=True)
 print("FILES:", os.listdir(d) if os.path.isdir(d) else "missing", flush=True)
 
 APP_DIR = Path(__file__).resolve().parent
-ABOUT_TEXT = (APP_DIR / "about.md").read_text(encoding="utf-8")
+ABOUT_TEXT = (APP_DIR / "docs" /  "about.md").read_text(encoding="utf-8")
+METHODOLOGY_TEXT = (APP_DIR / "docs" / "methodology.md").read_text(encoding="utf-8")
+DUMMY_PHCH_FILE = APP_DIR / "src" / "dummy_data" / "phchem_dummy_data.csv"
+DUMMY_BIOLOGY_FILE = APP_DIR / "src" / "dummy_data" / "Biology_data_dummy.xlsx"
 
 app_ui = ui.page_navbar(
     ui.nav_panel(
@@ -36,18 +39,21 @@ app_ui = ui.page_navbar(
             ui.sidebar(
                 ui.input_file("file_phchem", "Physico-chemical data (.csv / .xlsx)",
                               accept=[".csv", ".xlsx"]),
+                ui.output_ui("phchem_file_status"),
                 ui.input_file("file_biology", "Biology data (.xlsx)", accept=[".xlsx"]),
+                ui.output_ui("biology_file_status"),
+                ui.input_action_button("load_dummy_data", "Import dummy data"),
                 ui.input_select("station", "Station", choices=[]),
                 ui.input_select("year", "Year", choices=[]),
                 
-                ui.accordion(                          # <- the settings accordion goes here,
+                ui.accordion(                           
                     ui.accordion_panel(                #    above the evaluate button
                         "Inference settings",
                         ui.input_select("type_of_modifier", "Modifier type",
                                         choices=["altm", 'atm', 'atl'], selected=inf.type_of_modifier),
                         ui.input_select(
                             "type_of_tnorm", "T-norm",
-                            choices=["luk", "prod", 'min'],             # same here
+                            choices=["luk", "prod", 'min'],              
                             selected=inf.type_of_tnorm,
                         ),
                         ui.input_numeric(
@@ -70,14 +76,19 @@ app_ui = ui.page_navbar(
             ui.layout_columns(
                 ui.card(ui.card_header("Physico-chemical"), ui.output_plot("plot_phchem")),
                 ui.card(ui.card_header("Biology"), ui.output_plot("plot_biology")),
-                ui.card(ui.card_header("Final quality"), ui.output_plot("plot_total")),
-                col_widths=(4, 4, 4),
+                col_widths=(6, 6),
             ),
-            ui.card(ui.card_header("Results"), ui.output_code("result_text")),
+            
+            ui.layout_columns(
+                            ui.card(ui.card_header("Final quality"), ui.output_plot("plot_total")),
+                            ui.card(ui.card_header("Results"), ui.output_code("result_text")),
+                            col_widths=(6, 6),
+                        ),
             ui.card(ui.card_header("Error details"), ui.output_code("error_box")),
         ),
     ),
     ui.nav_panel("About", ui.markdown(ABOUT_TEXT)),
+    ui.nav_panel("Methodology", ui.markdown(METHODOLOGY_TEXT)),
     title="Water quality evaluation",
 )
 
@@ -86,6 +97,10 @@ def server(input, output, session):
     error_log = reactive.value("")
     settings_message = reactive.value("Changes are saved automatically.")
     active_settings = reactive.value(DEFAULTS)
+    dummy_phchem_data = reactive.value(None)
+    dummy_biology_data = reactive.value(None)
+    use_dummy_phchem = reactive.value(False)
+    use_dummy_biology = reactive.value(False)
 
     def report_error(context):
         tb = traceback.format_exc()          # the full traceback
@@ -99,6 +114,85 @@ def server(input, output, session):
     @render.text
     def settings_status():
         return settings_message.get()
+
+    @render.ui
+    def phchem_file_status():
+        if use_dummy_phchem.get():
+            return ui.div(
+                f"Demo data loaded: {DUMMY_PHCH_FILE.name}",
+                class_="text-success fw-semibold",
+                role="status",
+            )
+
+        files = input.file_phchem()
+        if files:
+            return ui.div(
+                f"Uploaded: {files[0]['name']}",
+                class_="text-success fw-semibold",
+                role="status",
+            )
+        return ui.div(
+            "No file loaded",
+            class_="text-muted",
+            role="status",
+        )
+
+    @render.ui
+    def biology_file_status():
+        if use_dummy_biology.get():
+            return ui.div(
+                f"Demo data loaded: {DUMMY_BIOLOGY_FILE.name}",
+                class_="text-success fw-semibold",
+                role="status",
+            )
+
+        files = input.file_biology()
+        if files:
+            return ui.div(
+                f"Uploaded: {files[0]['name']}",
+                class_="text-success fw-semibold",
+                role="status",
+            )
+        return ui.div(
+            "No file loaded",
+            class_="text-muted",
+            role="status",
+        )
+
+    @reactive.effect
+    @reactive.event(input.load_dummy_data)
+    def _load_dummy_data():
+        try:
+            if not DUMMY_PHCH_FILE.is_file():
+                raise FileNotFoundError(f"Dummy chemistry file not found: {DUMMY_PHCH_FILE}")
+            if not DUMMY_BIOLOGY_FILE.is_file():
+                raise FileNotFoundError(f"Dummy biology workbook not found: {DUMMY_BIOLOGY_FILE}")
+
+            chemistry_data = pd.read_csv(
+                DUMMY_PHCH_FILE,
+                encoding="utf-8-sig",
+                sep=None,
+                engine="python",
+            )
+            biology_data = pd.read_excel(DUMMY_BIOLOGY_FILE, sheet_name=None)
+            dummy_phchem_data.set(chemistry_data)
+            dummy_biology_data.set(biology_data)
+            use_dummy_phchem.set(True)
+            use_dummy_biology.set(True)
+            ui.notification_show("Dummy data imported.", type="message")
+        except Exception as error:
+            report_error("Importing dummy data")
+            ui.notification_show(f"Could not import dummy data: {error}", type="error")
+
+    @reactive.effect
+    def _use_uploaded_phchem_file():
+        if input.file_phchem():
+            use_dummy_phchem.set(False)
+
+    @reactive.effect
+    def _use_uploaded_biology_file():
+        if input.file_biology():
+            use_dummy_biology.set(False)
 
     @reactive.effect
     def _save_inference_settings():
@@ -148,6 +242,9 @@ def server(input, output, session):
     # ---------- data loading ----------
     @reactive.calc
     def phchem_df():
+        if use_dummy_phchem.get():
+            return dummy_phchem_data.get()
+
         f = input.file_phchem()
         req(f)
         f = f[0]
@@ -162,6 +259,9 @@ def server(input, output, session):
 
     @reactive.calc
     def biology_df():
+        if use_dummy_biology.get():
+            return dummy_biology_data.get()
+
         f = input.file_biology()
         req(f)
         f = f[0]
@@ -201,6 +301,18 @@ def server(input, output, session):
     @reactive.calc
     @reactive.event(input.evaluate)
     def evaluation():
+        missing_files = []
+        if not use_dummy_phchem.get() and not input.file_phchem():
+            missing_files.append("physico-chemical")
+        if not use_dummy_biology.get() and not input.file_biology():
+            missing_files.append("biology")
+        if missing_files:
+            ui.notification_show(
+                f"Please select both data files before evaluating. Missing: {', '.join(missing_files)}.",
+                type="warning",
+            )
+            req(False)
+
         df = filtered_df()
         bio = biology_df()
         try:
@@ -223,24 +335,24 @@ def server(input, output, session):
             f"The Total Quality Evaluation is: {total.mean_of_maxima}"
         )
 
-    def draw(result):
+    def draw(result, plot_x_axis = ''):
         req(result is not None and hasattr(result, "plot"))
         fig = Figure()
         ax = fig.subplots()
-        result.plot(ax=ax, title=" ", x_label="", y_label="")
+        result.plot(ax=ax, title=" ", x_label=plot_x_axis, y_label="Membership degree")
         return fig
 
     @render.plot
     def plot_phchem():
-        return draw(evaluation()[0])
+        return draw(evaluation()[0], "Ph-Chemistry quality")
 
     @render.plot
     def plot_biology():
-        return draw(evaluation()[1])
+        return draw(evaluation()[1], "Biology quality")
 
     @render.plot
     def plot_total():
-        return draw(evaluation()[2])
+        return draw(evaluation()[2], "Water quality")
 
 
 app = App(app_ui, server)
