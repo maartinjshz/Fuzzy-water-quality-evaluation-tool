@@ -3,6 +3,6 @@ title = "Water quality evaluation"
 
 [inference]
 type_of_modifier = "altm"
-number_of_grid_points = 500
-type_of_tnorm = "luk"
+number_of_grid_points = 100
+type_of_tnorm = "prod"
 aggregate_with_same_tnorm = true

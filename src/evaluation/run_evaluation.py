@@ -18,11 +18,36 @@ def run_evaluation(filtered_df, biology_data, selected_station, selected_year, s
     except Exception as e:
         print(f"Failed to process biology data: {e}")
     
-    ### TODO make a querry to get water type from the station name
-    ms_tips_list = zoobentoss.loc[
-    (zoobentoss["Stacijas nosaukums"] == selected_station),
-    "MS tips"
-    ].tolist()[0]
+    ms_tips_list = None
+    station_columns = (
+        "Stacijas nosaukums",
+        "Satcijas nosaukums",
+        "Novērojumu stacija",
+    )
+    for sheet in biology_data.values():
+        if not isinstance(sheet, pd.DataFrame) or "MS tips" not in sheet.columns:
+            continue
+
+        station_column = next(
+            (column for column in station_columns if column in sheet.columns),
+            None,
+        )
+        if station_column is None:
+            continue
+
+        matching_tips = sheet.loc[
+            sheet[station_column] == selected_station,
+            "MS tips",
+        ].dropna()
+        if not matching_tips.empty:
+            ms_tips_list = matching_tips.iloc[0]
+            break
+
+    if ms_tips_list is None:
+        raise ValueError(
+            f"No biology data with selected station be found:  "
+            f"{selected_station!r}."
+        )
  
     water_class = ms_tips_list[0]
     water_type = int(ms_tips_list[1])

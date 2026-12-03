@@ -4,7 +4,6 @@ This app evaluates uploaded monitoring data for a selected station and year.
 The current evaluation code supports **rivers only**; selecting a lake water
 body raises an error because lake evaluation is not implemented.
 
-
 The current implementation is based on the methodology found in the report 
 
 * LVĢMC, 2025.  [Ūdensobjektu ekoloģiskās kvalitātes novērtējums Gaujas,

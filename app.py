@@ -102,10 +102,19 @@ def server(input, output, session):
     use_dummy_phchem = reactive.value(False)
     use_dummy_biology = reactive.value(False)
 
-    def report_error(context):
+    def report_error(context, error):
         tb = traceback.format_exc()          # the full traceback
         print(f"[{context}]\n{tb}", file=sys.stderr, flush=True)
         error_log.set(f"[{context}]\n{tb}")
+        ui.modal_show(
+            ui.modal(
+                ui.p(f"{context}: {error}"),
+                title="Error",
+                footer=ui.modal_button("Close"),
+                easy_close=True,
+            ),
+            session=session,
+        )
 
     @render.text
     def error_box():
@@ -181,7 +190,7 @@ def server(input, output, session):
             use_dummy_biology.set(True)
             ui.notification_show("Dummy data imported.", type="message")
         except Exception as error:
-            report_error("Importing dummy data")
+            report_error("Importing dummy data", error)
             ui.notification_show(f"Could not import dummy data: {error}", type="error")
 
     @reactive.effect
@@ -213,7 +222,7 @@ def server(input, output, session):
             active_settings.set(settings)
             settings_message.set("Settings saved.")
         except (OSError, TypeError, ValueError) as error:
-            report_error("Saving inference settings")
+            report_error("Saving inference settings", error)
             settings_message.set(f"Could not save settings: {error}")
 
     @reactive.effect
@@ -237,7 +246,7 @@ def server(input, output, session):
             save_settings(defaults)
             settings_message.set("Settings reset to defaults and saved.")
         except (OSError, TypeError, ValueError) as error:
-            report_error("Resetting inference settings")
+            report_error("Resetting inference settings", error)
             settings_message.set(f"Could not save reset settings: {error}")
     # ---------- data loading ----------
     @reactive.calc
@@ -254,7 +263,7 @@ def server(input, output, session):
                                    sep=None, engine="python")
             return pd.read_excel(f["datapath"])
         except Exception as e:
-            report_error(f"Reading phchem file: {f['name']}")
+            report_error(f"Reading phchem file: {f['name']}", e)
             req(False)
 
     @reactive.calc
@@ -270,7 +279,7 @@ def server(input, output, session):
                 raise ValueError("Please select an Excel (.xlsx) file.")
             return pd.read_excel(f["datapath"], sheet_name=None)  # dict of sheets
         except Exception as e:
-            report_error(f"Reading biology file: {f['name']}")
+            report_error(f"Reading biology file: {f['name']}", e)
             req(False)
 
     # ---------- populate dropdowns when the file changes ----------
@@ -301,6 +310,7 @@ def server(input, output, session):
     @reactive.calc
     @reactive.event(input.evaluate)
     def evaluation():
+        error_log.set("")
         missing_files = []
         if not use_dummy_phchem.get() and not input.file_phchem():
             missing_files.append("physico-chemical")
@@ -320,7 +330,7 @@ def server(input, output, session):
                 df, bio, input.station(), input.year(), active_settings.get()
             )
         except Exception as e:
-            report_error("run_evaluation")
+            report_error("run_evaluation", e)
             req(False)
 
     # ---------- outputs ----------
