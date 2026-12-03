@@ -43,31 +43,30 @@ def take_samples_from_df(df_makrophytes, df_zoobenthos,
                          df_fithobentoss, df_Phytoplankton,
                          df_hlorophyll,
                          year, station_name):
-    
-    df_zoobenthos_sample = df_zoobenthos.loc[
-    (df_zoobenthos["Gads"] == year)
-    & (df_zoobenthos["Stacijas nosaukums"] == station_name)
-    ]
-    
-    df_makrophytes_sample = df_makrophytes.loc[
-        (df_makrophytes["Gads"] == year)
-        & (df_makrophytes["Satcijas nosaukums"] == station_name)
-    ]
-  
-    df_fitobentos_sample = df_fithobentoss.loc[
-        (df_fithobentoss["Gads"] == year)
-        & (df_fithobentoss["Novērojumu stacija"] == station_name)
-    ]
 
-    df_Phytoplankton_sample = df_Phytoplankton.loc[
-        (df_Phytoplankton["Gads"] == year)
-        & (df_Phytoplankton["Stacijas nosaukums"] == station_name)
-    ]
-    
-    df_hlorophyll_sample = df_hlorophyll.loc[
-        (df_hlorophyll["year"] == year)
-        & (df_hlorophyll["Novērojumu stacija"] == station_name)
-    ]
+    def select_sample(df, year_column, station_column):
+        if df is None:
+            return pd.DataFrame()
+        return df.loc[
+            (df[year_column] == year)
+            & (df[station_column] == station_name)
+        ]
+
+    df_zoobenthos_sample = select_sample(
+        df_zoobenthos, "Gads", "Stacijas nosaukums"
+    )
+    df_makrophytes_sample = select_sample(
+        df_makrophytes, "Gads", "Satcijas nosaukums"
+    )
+    df_fitobentos_sample = select_sample(
+        df_fithobentoss, "Gads", "Novērojumu stacija"
+    )
+    df_Phytoplankton_sample = select_sample(
+        df_Phytoplankton, "Gads", "Stacijas nosaukums"
+    )
+    df_hlorophyll_sample = select_sample(
+        df_hlorophyll, "year", "Novērojumu stacija"
+    )
 
     return df_makrophytes_sample, df_zoobenthos_sample, df_fitobentos_sample, df_Phytoplankton_sample, df_hlorophyll_sample
 
@@ -135,6 +134,9 @@ def evaluate_smaller_rivers(df_makrophytes, df_zoobenthos,
     if df_Phytoplankton_sample.empty:
         print(f"No Phytoplankton data available for station {selected_station} in year {selected_year}.")
         phytoplankton_results = pd.DataFrame({'phytoplankton_quality': [np.nan], 'crisp_evaluation': [np.nan]})
+    elif df_hlorophyll_sample.empty:
+        print(f"No Hlorofils data available for station {selected_station} in year {selected_year}; skipping the combined phytoplankton evaluation.")
+        phytoplankton_results = pd.DataFrame({'phytoplankton_quality': [np.nan], 'crisp_evaluation': [np.nan]})
     else:
         phytoplankton_results = evaluate_phytoplankton_quality(df_Phytoplankton_sample,
                                                                df_hlorophyll_sample, 
@@ -165,11 +167,16 @@ def evaluate_smaller_rivers(df_makrophytes, df_zoobenthos,
         Fitobentos_grid = [0, 0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 1]
         list_of_grids.append(Fitobentos_grid)
         list_of_sample.append(ips_results['ips_eqr'].iloc[0])
-    if not df_Phytoplankton_sample.empty:
+    if not df_Phytoplankton_sample.empty and not df_hlorophyll_sample.empty:
         Phytoplankton_grid = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1]
         list_of_grids.append(Phytoplankton_grid)
         list_of_sample.append(phytoplankton_results['phytoplankton_quality'].iloc[0])    
- 
+
+    if not list_of_sample:
+        raise ValueError(
+            f"No biology samples available for station {selected_station!r} "
+            f"in year {selected_year}."
+        )
     
     print(list_of_sample)
  

@@ -8,15 +8,12 @@ from fuzzy_inference.rule_bases.Implicative_model import ImplicativeInferenceSys
 
 def run_evaluation(filtered_df, biology_data, selected_station, selected_year, settings):
     
-    try:
-        zoobentoss = biology_data.get('Zoobentoss')
-        makrophytes_river = biology_data.get('Makrofīti_upes')
-        makrophytes_lake = biology_data.get('Makrofīti_ezeri')
-        fitoplanktons = biology_data.get('Fitoplanktons')
-        fitobentoss = biology_data.get('Fitobentoss')
-        hlorophyl = biology_data.get('Hlorofils')
-    except Exception as e:
-        print(f"Failed to process biology data: {e}")
+    zoobentoss = biology_data.get('Zoobentoss')
+    makrophytes_river = biology_data.get('Makrofīti_upes')
+    makrophytes_lake = biology_data.get('Makrofīti_ezeri')
+    fitoplanktons = biology_data.get('Fitoplanktons')
+    fitobentoss = biology_data.get('Fitobentoss')
+    hlorophyl = biology_data.get('Hlorofils')
     
     ms_tips_list = None
     station_columns = (
